@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Coach + Firestore</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <script type="module">
+        // 1. นำเข้า Firebase และ Gemini SDK
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
+        import { getFirestore, collection, addDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
+        import { GoogleGenerativeAI } from "https://esm.run/@google/generative-ai";
+
+        // 2. แปะ Firebase Config ของคุณที่นี่
+        const firebaseConfig = {
+          apiKey: "AIzaSyCCbtAH-qq6cnvdgB98f37XdvmULPovmhg",
+          authDomain: "running-man-a440f.firebaseapp.com",
+          projectId: "running-man-a440f",
+          storageBucket: "running-man-a440f.firebasestorage.app",
+          messagingSenderId: "312547678997",
+          appId: "1:312547678997:web:2cea36134908e860c5e71c",
+          measurementId: "G-PDQEKDEMXR"
+        };
+
+        // 3. แปะ Gemini API Key ของคุณที่นี่
+        const GEMINI_API_KEY = "AQ.Ab8RN6IeSwusYa5sklOQ_uJUWEFZi-eebDRuvbAg8ha8fOFiuQ";
+
+        // เริ่มต้นการทำงาน
+        const app = initializeApp(firebaseConfig);
+        const db = getFirestore(app);
+        const genAI = new GoogleGenerativeAI(GEMINI_API_KEY);
+
+        window.processCoaching = async () => {
+            const btn = document.getElementById('mainBtn');
+            const resultDiv = document.getElementById('result');
+            const status = document.getElementById('status');
+
+            // รับค่าจากฟอร์ม
+            const data = {
+                food: document.getElementById('food').value,
+                water: document.getElementById('water').value,
+                sleep: document.getElementById('sleep').value,
+                workout: document.getElementById('workout').value,
+                obstacle: document.getElementById('obstacle').value,
+                timestamp: serverTimestamp()
+            };
+
+            btn.disabled = true;
+            status.innerText = "กำลังบันทึกข้อมูลและวิเคราะห์...";
+
+            try {
+                // ขั้นตอนที่ A: บันทึกลง Firestore (เพื่อให้ AI มีประวัติย้อนหลังในอนาคต)
+                await addDoc(collection(db, "running_logs"), data);
+                console.log("Data saved to Firestore!");
+
+                // ขั้นตอนที่ B: ส่งให้ Gemini วิเคราะห์
+                const model = genAI.getGenerativeModel({ model: "gemini-1.5-flash" });
+                const prompt = `คุณคือโค้ชวิ่งอัจฉริยะ วันนี้ฉันกิน: ${data.food}, ดื่มน้ำ: ${data.water} ลิตร, นอน: ${data.sleep} ชม., ออกกำลังกาย: ${data.workout}. อุปสรรควันนี้: ${data.obstacle}. ช่วยวิเคราะห์และปรับแผนพรุ่งนี้ให้หน่อย`;
+
+                const result = await model.generateContent(prompt);
+                const response = await result.response;
+                resultDiv.innerHTML = response.text().replace(/\n/g, '<br>');
+
+            } catch (error) {
+                console.error(error);
+                resultDiv.innerText = "เกิดข้อผิดพลาด: " + error.message;
+            } finally {
+                btn.disabled = false;
+                status.innerText = "";
+            }
+        };
+    </script>
+</head>
+<body class="bg-slate-900 text-white min-h-screen p-4">
+    <div class="max-w-xl mx-auto space-y-6">
+        <h1 class="text-3xl font-bold text-emerald-400">Personal Trainer AI</h1>
+        
+        <div class="bg-slate-800 p-6 rounded-2xl shadow-xl space-y-4 border border-slate-700">
+            <div>
+                <label class="block text-sm mb-1">วันนี้กินอะไรไปบ้าง?</label>
+                <textarea id="food" class="w-full bg-slate-700 p-2 rounded-lg" rows="2" placeholder="เช่น กะเพราไก่ไข่ดาว, นมจืด..."></textarea>
+            </div>
+
+            <div class="grid grid-cols-2 gap-4">
+                <div>
+                    <label class="block text-sm mb-1">ดื่มน้ำ (ลิตร)</label>
+                    <input id="water" type="number" step="0.1" value="2" class="w-full bg-slate-700 p-2 rounded-lg">
+                </div>
+                <div>
+                    <label class="block text-sm mb-1">ชั่วโมงการนอน</label>
+                    <input id="sleep" type="number" value="7" class="w-full bg-slate-700 p-2 rounded-lg">
+                </div>
+            </div>
+
+            <div>
+                <label class="block text-sm mb-1">รายละเอียดการซ้อมวันนี้</label>
+                <input id="workout" type="text" class="w-full bg-slate-700 p-2 rounded-lg" placeholder="เช่น วิ่ง 5km เพซ 6">
+            </div>
+
+            <div>
+                <label class="block text-sm mb-1">ข้อจำกัด/อุปสรรค (งานหนัก, ฝนตก, ดื่มแอลกอฮอล์)</label>
+                <input id="obstacle" type="text" class="w-full bg-slate-700 p-2 rounded-lg" placeholder="วันนี้มีอะไรเปลี่ยนไปไหม?">
+            </div>
+
+            <button id="mainBtn" onclick="processCoaching()" class="w-full bg-emerald-500 hover:bg-emerald-600 text-slate-900 font-bold py-3 rounded-xl transition-all">
+                บันทึกและให้โค้ชวิเคราะห์
+            </button>
+            <p id="status" class="text-center text-yellow-400 text-sm animate-pulse"></p>
+        </div>
+
+        <div id="result" class="bg-slate-800 p-6 rounded-2xl border border-emerald-500/30 text-emerald-50 leading-relaxed min-h-[100px]">
+            คำแนะนำจากโค้ชจะปรากฏที่นี่...
+        </div>
+    </div>
+</body>
+</html>
